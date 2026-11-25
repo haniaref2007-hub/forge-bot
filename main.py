@@ -38,7 +38,7 @@ def keep_alive():
 # ==========================================
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9299875540:AAGklBiqDgoiqsMoKtQjxomSGo4WRL8rDQM")
 ADMIN_ID = 7118133252
-CHANNEL_USERNAME = "@htpphhh" # تم تحديث القناة الجديدة هنا
+CHANNEL_USERNAME = "@htpphhh" 
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres.fjuvxbwnhdwikzsajboa:qetuoadgjl2007@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres")
 
@@ -88,28 +88,42 @@ def get_all_users():
 # 4. المنتجات
 # ==========================================
 PRODUCTS = {
+    # تليجرام
     "tg_0.50": {"name": "حساب تليجرام", "price": 0.50, "stock": "متوفر 10", "category": "telegram"},
     "tg_1": {"name": "حساب تليجرام", "price": 1.00, "stock": "متوفر 10", "category": "telegram"},
     "tg_2": {"name": "حساب تليجرام", "price": 2.00, "stock": "متوفر 10", "category": "telegram"},
     "tg_3": {"name": "حساب تليجرام", "price": 3.00, "stock": "متوفر 10", "category": "telegram"},
     "tg_ma": {"name": "رقم تليجرام المغرب 🇲🇦", "price": 0.70, "stock": "متوفر 1", "category": "telegram"},
 
+    # واتساب
     "wa_ye": {"name": "رقم واتساب اليمن 🇾🇪", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
-    "wa_us": {"name": "رقم واتساب أمريكا 🇺🇸", "price": 0.75, "stock": "متوفر كمية", "category": "whatsapp"},
+    "wa_us": {"name": "رقم واتساب أمريكا 🇺🇸", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
     "wa_eg": {"name": "رقم واتساب مصر 🇪🇬", "price": 0.90, "stock": "متوفر كمية", "category": "whatsapp"},
     "wa_jo": {"name": "رقم واتساب الأردن 🇯🇴", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
     "wa_iq": {"name": "رقم واتساب العراق 🇮🇶", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
     "wa_rand": {"name": "رقم واتساب عشوائي", "price": 0.70, "stock": "متوفر كمية", "category": "whatsapp"},
 
+    # نجوم
     "stars_50": {"name": "نجوم تليجرام 50 ⭐", "price": 1.20, "stock": "متوفر 5", "category": "stars"},
     "stars_75": {"name": "نجوم تليجرام 75 ⭐", "price": 1.70, "stock": "متوفر 5", "category": "stars"},
     "stars_100": {"name": "نجوم تليجرام 100 ⭐", "price": 2.35, "stock": "متوفر 5", "category": "stars"},
 
-    "visa_1": {"name": "بطاقة فيزا 1$", "price": 2.00, "stock": "متوفر", "category": "other"},
+    # شحن ألعاب
+    "pubg_60": {"name": "ببجي موبايل 60 شده", "price": 1.20, "stock": "متوفر", "category": "games"},
+    "pubg_300": {"name": "ببجي موبايل 300 شده", "price": 5.50, "stock": "متوفر", "category": "games"},
+    "pubg_600": {"name": "ببجي موبايل 600 شده", "price": 10.80, "stock": "متوفر", "category": "games"},
+    "ff_100": {"name": "فري فاير 100 جوهرة", "price": 1.20, "stock": "متوفر", "category": "games"},
+    "ff_200": {"name": "فري فاير 200 جوهرة", "price": 1.30, "stock": "متوفر", "category": "games"},
+    "ff_500": {"name": "فري فاير 500 جوهرة", "price": 5.50, "stock": "متوفر", "category": "games"},
+    "ff_1000": {"name": "فري فاير 1000 جوهرة", "price": 11.00, "stock": "متوفر", "category": "games"},
+
+    # منتجات أخرى
+    "visa_1": {"name": "بطاقة فيزا", "price": 3.00, "stock": "متوفر", "category": "other"},
     "tiktok_2k": {"name": "حساب تيك توك (3k متابع)", "price": 7.00, "stock": "متوفر 1", "category": "other"},
     "tiktok_1k": {"name": "حساب تيك توك (1017 متابع)", "price": 3.00, "stock": "متوفر 1", "category": "other"},
     "insta_1200": {"name": "حساب انستجرام (1200 متابع)", "price": 4.00, "stock": "متوفر 1", "category": "other"},
     "remote_format": {"name": "فرمتة الهاتف عن بعد", "price": 5.00, "stock": "متوفر", "category": "other"},
+    "google_play": {"name": "حساب جوجل بلاي امريكي", "price": 2.00, "stock": "متوفر", "category": "other"},
 }
 
 # ==========================================
@@ -133,7 +147,6 @@ def send_welcome(message):
 
     if not check_subscription(user_id):
         markup = types.InlineKeyboardMarkup()
-        # تم تحديث الرابط هنا ليفتح قناتك الجديدة
         markup.add(types.InlineKeyboardButton("📢 اشترك في القناة أولاً", url="https://t.me/htpphhh"))
         markup.add(types.InlineKeyboardButton("✅ تحقق من الاشتراك", callback_data="check_sub"))
         bot.reply_to(message, "عشان تستخدم البوت والمتجر، لازم تشترك في قناتنا أولاً:", reply_markup=markup)
@@ -152,22 +165,23 @@ def show_main_menu(chat_id):
     )
     markup.add(
         types.InlineKeyboardButton("⭐ نجوم تليجرام", callback_data="cat_stars"),
-        types.InlineKeyboardButton("🛒 منتجات أخرى", callback_data="cat_other")
+        types.InlineKeyboardButton("🎮 شحن الألعاب", callback_data="cat_games")
     )
-    markup.add(types.InlineKeyboardButton("🔄 تبادل (ببجي / بيس)", callback_data="trade"))
+    markup.add(
+        types.InlineKeyboardButton("🛒 منتجات أخرى", callback_data="cat_other"),
+        types.InlineKeyboardButton("🔄 تبادل (ببجي / بيس)", callback_data="trade")
+    )
     bot.send_message(chat_id, "أهلاً بك في المتجر! اختر القسم اللي تبيه:", reply_markup=markup)
 
 def show_category(chat_id, message_id, category):
     markup = types.InlineKeyboardMarkup()
     
-    # قسم الرشق
     if category == "rush":
         markup.add(types.InlineKeyboardButton("رشق تيك توك", callback_data="rush_tiktok"))
         markup.add(types.InlineKeyboardButton("رشق انستجرام", callback_data="rush_insta"))
         markup.add(types.InlineKeyboardButton("رشق واتساب", callback_data="rush_wa"))
         markup.add(types.InlineKeyboardButton("رشق تليجرام", callback_data="rush_tg"))
         markup.add(types.InlineKeyboardButton("رشق فيسبوك", callback_data="rush_fb"))
-        
         markup.add(types.InlineKeyboardButton("🔙 رجوع للقائمة الرئيسية", callback_data="back_main"))
         
         bot.delete_message(chat_id, message_id)
