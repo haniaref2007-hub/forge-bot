@@ -8,6 +8,7 @@ from flask import Flask
 from threading import Thread
 import psycopg2
 import logging
+import datetime
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
@@ -39,6 +40,7 @@ def keep_alive():
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9299875540:AAGklBiqDgoiqsMoKtQjxomSGo4WRL8rDQM")
 ADMIN_ID = 7118133252
 CHANNEL_USERNAME = "@htpphhh" 
+BINANCE_ID = "1271317532"
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres.fjuvxbwnhdwikzsajboa:qetuoadgjl2007@aws-0-ap-northeast-1.pooler.supabase.com:6543/postgres")
 
@@ -56,6 +58,8 @@ def init_db():
         c = conn.cursor()
         c.execute('''CREATE TABLE IF NOT EXISTS users
                      (user_id BIGINT PRIMARY KEY, username TEXT, first_name TEXT, joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+        c.execute('''CREATE TABLE IF NOT EXISTS orders
+                     (order_id TEXT PRIMARY KEY, user_id BIGINT, product_name TEXT, price NUMERIC, status TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
         conn.commit()
         conn.close()
         logging.info("DB connected")
@@ -84,47 +88,82 @@ def get_all_users():
     except Exception:
         return []
 
+def create_order(order_id, user_id, product_name, price):
+    try:
+        conn = get_db_connection()
+        c = conn.cursor()
+        c.execute("INSERT INTO orders (order_id, user_id, product_name, price, status) VALUES (%s, %s, %s, %s, 'pending')",
+                  (order_id, user_id, product_name, price))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception as e:
+        logging.error(f"create_order error: {e}")
+        return False
+
+def update_order_status(order_id, status):
+    try:
+        conn = get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE orders SET status = %s WHERE order_id = %s", (status, order_id))
+        conn.commit()
+        conn.close()
+        return True
+    except Exception as e:
+        logging.error(f"update_order error: {e}")
+        return False
+
+def get_order(order_id):
+    try:
+        conn = get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT user_id, product_name, price, status, created_at FROM orders WHERE order_id = %s", (order_id,))
+        order = c.fetchone()
+        conn.close()
+        return order
+    except Exception:
+        return None
+
 # ==========================================
 # 4. المنتجات
 # ==========================================
 PRODUCTS = {
-    # تليجرام
-    "tg_0.50": {"name": "حساب تليجرام", "price": 0.50, "stock": "متوفر 10", "category": "telegram"},
-    "tg_1": {"name": "حساب تليجرام", "price": 1.00, "stock": "متوفر 10", "category": "telegram"},
-    "tg_2": {"name": "حساب تليجرام", "price": 2.00, "stock": "متوفر 10", "category": "telegram"},
-    "tg_3": {"name": "حساب تليجرام", "price": 3.00, "stock": "متوفر 10", "category": "telegram"},
-    "tg_ma": {"name": "رقم تليجرام المغرب 🇲🇦", "price": 0.70, "stock": "متوفر 1", "category": "telegram"},
+    "tg_0.50": {"name": "حساب تليجرام", "price": 0.50, "stock": "متوفر 10", "category": "telegram", "auto": False},
+    "tg_1": {"name": "حساب تليجرام", "price": 1.00, "stock": "متوفر 10", "category": "telegram", "auto": False},
+    "tg_2": {"name": "حساب تليجرام", "price": 2.00, "stock": "متوفر 10", "category": "telegram", "auto": False},
+    "tg_3": {"name": "حساب تليجرام", "price": 3.00, "stock": "متوفر 10", "category": "telegram", "auto": False},
+    "tg_ma": {"name": "رقم تليجرام المغرب 🇲🇦", "price": 0.70, "stock": "متوفر 1", "category": "telegram", "auto": False},
 
-    # واتساب
-    "wa_ye": {"name": "رقم واتساب اليمن 🇾🇪", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
-    "wa_us": {"name": "رقم واتساب أمريكا 🇺🇸", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
-    "wa_eg": {"name": "رقم واتساب مصر 🇪🇬", "price": 0.90, "stock": "متوفر كمية", "category": "whatsapp"},
-    "wa_jo": {"name": "رقم واتساب الأردن 🇯🇴", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
-    "wa_iq": {"name": "رقم واتساب العراق 🇮🇶", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp"},
-    "wa_rand": {"name": "رقم واتساب عشوائي", "price": 0.70, "stock": "متوفر كمية", "category": "whatsapp"},
+    "wa_ye": {"name": "رقم واتساب اليمن 🇾🇪", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp", "auto": False},
+    "wa_us": {"name": "رقم واتساب أمريكا 🇺🇸", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp", "auto": False},
+    "wa_eg": {"name": "رقم واتساب مصر 🇪🇬", "price": 0.90, "stock": "متوفر كمية", "category": "whatsapp", "auto": False},
+    "wa_jo": {"name": "رقم واتساب الأردن 🇯🇴", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp", "auto": False},
+    "wa_iq": {"name": "رقم واتساب العراق 🇮🇶", "price": 1.00, "stock": "متوفر كمية", "category": "whatsapp", "auto": False},
+    "wa_rand": {"name": "رقم واتساب عشوائي", "price": 0.70, "stock": "متوفر كمية", "category": "whatsapp", "auto": False},
 
-    # نجوم
-    "stars_50": {"name": "نجوم تليجرام 50 ⭐", "price": 1.20, "stock": "متوفر 5", "category": "stars"},
-    "stars_75": {"name": "نجوم تليجرام 75 ⭐", "price": 1.70, "stock": "متوفر 5", "category": "stars"},
-    "stars_100": {"name": "نجوم تليجرام 100 ⭐", "price": 2.35, "stock": "متوفر 5", "category": "stars"},
+    "stars_50": {"name": "نجوم تليجرام 50 ⭐", "price": 1.20, "stock": "متوفر 5", "category": "stars", "auto": False},
+    "stars_75": {"name": "نجوم تليجرام 75 ⭐", "price": 1.70, "stock": "متوفر 5", "category": "stars", "auto": False},
+    "stars_100": {"name": "نجوم تليجرام 100 ⭐", "price": 2.35, "stock": "متوفر 5", "category": "stars", "auto": False},
 
-    # شحن ألعاب
-    "pubg_60": {"name": "ببجي موبايل 60 شده", "price": 1.20, "stock": "متوفر", "category": "games"},
-    "pubg_300": {"name": "ببجي موبايل 300 شده", "price": 5.50, "stock": "متوفر", "category": "games"},
-    "pubg_600": {"name": "ببجي موبايل 600 شده", "price": 10.80, "stock": "متوفر", "category": "games"},
-    "ff_100": {"name": "فري فاير 100 جوهرة", "price": 1.20, "stock": "متوفر", "category": "games"},
-    "ff_200": {"name": "فري فاير 200 جوهرة", "price": 1.30, "stock": "متوفر", "category": "games"},
-    "ff_500": {"name": "فري فاير 500 جوهرة", "price": 5.50, "stock": "متوفر", "category": "games"},
-    "ff_1000": {"name": "فري فاير 1000 جوهرة", "price": 11.00, "stock": "متوفر", "category": "games"},
+    "pubg_60": {"name": "ببجي موبايل 60 شده", "price": 1.20, "stock": "متوفر", "category": "games", "auto": False},
+    "pubg_300": {"name": "ببجي موبايل 300 شده", "price": 5.50, "stock": "متوفر", "category": "games", "auto": False},
+    "pubg_600": {"name": "ببجي موبايل 600 شده", "price": 10.80, "stock": "متوفر", "category": "games", "auto": False},
+    "ff_100": {"name": "فري فاير 100 جوهرة", "price": 1.20, "stock": "متوفر", "category": "games", "auto": False},
+    "ff_200": {"name": "فري فاير 200 جوهرة", "price": 1.30, "stock": "متوفر", "category": "games", "auto": False},
+    "ff_500": {"name": "فري فاير 500 جوهرة", "price": 5.50, "stock": "متوفر", "category": "games", "auto": False},
+    "ff_1000": {"name": "فري فاير 1000 جوهرة", "price": 11.00, "stock": "متوفر", "category": "games", "auto": False},
 
-    # منتجات أخرى
-    "visa_1": {"name": "بطاقة فيزا", "price": 3.00, "stock": "متوفر", "category": "other"},
-    "tiktok_2k": {"name": "حساب تيك توك (3k متابع)", "price": 7.00, "stock": "متوفر 1", "category": "other"},
-    "tiktok_1k": {"name": "حساب تيك توك (1017 متابع)", "price": 3.00, "stock": "متوفر 1", "category": "other"},
-    "insta_1200": {"name": "حساب انستجرام (1200 متابع)", "price": 4.00, "stock": "متوفر 1", "category": "other"},
-    "remote_format": {"name": "فرمتة الهاتف عن بعد", "price": 5.00, "stock": "متوفر", "category": "other"},
-    "google_play": {"name": "حساب جوجل بلاي امريكي", "price": 2.00, "stock": "متوفر", "category": "other"},
+    "visa_1": {"name": "بطاقة فيزا", "price": 3.00, "stock": "متوفر", "category": "other", "auto": False},
+    "tiktok_2k": {"name": "حساب تيك توك (3k متابع)", "price": 7.00, "stock": "متوفر 1", "category": "other", "auto": False},
+    "tiktok_1k": {"name": "حساب تيك توك (1300 متابع)", "price": 2.50, "stock": "متوفر 1", "category": "other", "auto": True},
+    "insta_1200": {"name": "حساب انستجرام (1200 متابع)", "price": 4.00, "stock": "متوفر 1", "category": "other", "auto": False},
+    "remote_format": {"name": "فرمتة الهاتف عن بعد", "price": 5.00, "stock": "متوفر", "category": "other", "auto": False},
+    "google_play": {"name": "حساب جوجل بلاي امريكي", "price": 2.00, "stock": "متوفر", "category": "other", "auto": False},
+    "insta_1300": {"name": "حساب انستجرام (1300 متابع)", "price": 2.50, "stock": "متوفر 1", "category": "other", "auto": False},
 }
+
+TIKTOK_AUTO_USER = "s.x.x.x21"
+TIKTOK_AUTO_PASS = "@mnbvcx12"
 
 # ==========================================
 # 5. التحقق من الاشتراك
@@ -156,9 +195,7 @@ def send_welcome(message):
 
 def show_main_menu(chat_id):
     markup = types.InlineKeyboardMarkup(row_width=2)
-    markup.add(
-        types.InlineKeyboardButton("🚀 خدمات الرشق", callback_data="cat_rush")
-    )
+    markup.add(types.InlineKeyboardButton("🚀 خدمات الرشق", callback_data="cat_rush"))
     markup.add(
         types.InlineKeyboardButton("🟢 أرقام واتساب", callback_data="cat_whatsapp"),
         types.InlineKeyboardButton("🔵 حسابات تليجرام", callback_data="cat_telegram")
@@ -190,7 +227,8 @@ def show_category(chat_id, message_id, category):
         
     for key, prod in PRODUCTS.items():
         if prod["category"] == category:
-            text = f"{prod['name']} — {prod['price']}$ ({prod['stock']})"
+            auto_tag = " ⚡ شراء تلقائي" if prod.get("auto") else ""
+            text = f"{prod['name']} — {prod['price']}${auto_tag} ({prod['stock']})"
             markup.add(types.InlineKeyboardButton(text=text, callback_data=f"buy:{key}"))
             
     markup.add(types.InlineKeyboardButton("🔙 رجوع للأقسام", callback_data="back_main"))
@@ -221,19 +259,151 @@ def handle_buy(call):
     product = PRODUCTS.get(product_key)
     if not product:
         return
+        
     bot.answer_callback_query(call.id)
+    order_id = str(int(time.time()))[-6:] 
+    price = product['price']
+    
+    create_order(order_id, call.from_user.id, product['name'], price)
+    
     markup = types.InlineKeyboardMarkup()
-    markup.add(types.InlineKeyboardButton("💵 شراء (تواصل مع المالك)", callback_data="contact_owner"))
-    markup.add(types.InlineKeyboardButton("🔄 تبادل (ببجي / بيس)", callback_data="trade"))
-    markup.add(types.InlineKeyboardButton("🔙 رجوع", callback_data="back_main")) 
+    markup.add(types.InlineKeyboardButton("✅ لقد قمت بالتحويل", callback_data=f"paid:{order_id}"))
+    markup.add(types.InlineKeyboardButton("🔙 رجوع", callback_data="back_main"))
+    
+    text = (
+        f"🛒 *طلبك جاهز للدفع* 🛒\n\n"
+        f"المنتج: {product['name']}\n"
+        f"السعر: {price}$\n\n"
+        f"💳 *طريقة الدفع (بينانس):*\n"
+        f"يرجى تحويل المبلغ إلى الآيدي التالي:\n"
+        f"`{BINANCE_ID}`\n\n"
+        f"🧾 *معرف الطلب الخاص بك:*\n"
+        f"`{order_id}`\n\n"
+        f"⚠️ *تنبيه:* الطلب صالح لمدة 10 دقائق فقط.\n"
+        f"بعد إتمام التحويل، اضغط زر (لقد قمت بالتحويل) بالأسفل."
+    )
+    
+    bot.send_message(call.message.chat.id, text, parse_mode="Markdown", reply_markup=markup)
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('paid:'))
+def handle_paid(call):
+    order_id = call.data.split(":")[1]
+    order = get_order(order_id)
+    
+    if not order:
+        bot.answer_callback_query(call.id, "❌ هذا الطلب غير موجود.", show_alert=True)
+        return
+        
+    order_time = order[4] 
+    now = datetime.datetime.now(datetime.timezone.utc)
+    diff = (now - order_time).total_seconds() / 60
+    
+    if diff > 10:
+        update_order_status(order_id, 'expired')
+        bot.answer_callback_query(call.id, "❌ عذراً، انتهت صلاحية هذا الطلب (10 دقائق). يرجى إنشاء طلب جديد.", show_alert=True)
+        return
+
+    update_order_status(order_id, 'awaiting_proof')
+    bot.answer_callback_query(call.id, "✅ تم استلام طلبك، جاري المراجعة.")
     
     bot.send_message(
         call.message.chat.id,
-        f"اخترت: {product['name']}\nالسعر: {product['price']}$\n\nهل تبغى تشتري هذا المنتج، أو تتبادله؟",
-        reply_markup=markup
+        f"✅ تم تسجيل طلبك رقم `{order_id}` كـ (قيد المراجعة).\n\n"
+        f"📸 يرجى إرسال صورة إثبات التحويل (سكرين شوت) *الآن* لإكمال الطلب.",
+        parse_mode="Markdown"
+    )
+    
+    # إشعار للمالك مع زر التأكيد
+    markup = types.InlineKeyboardMarkup()
+    markup.add(types.InlineKeyboardButton("✅ تأكيد الطلب وإرسال الحساب", callback_data=f"confirm_order:{order_id}"))
+    markup.add(types.InlineKeyboardButton("❌ رفض الطلب", callback_data=f"reject_order:{order_id}"))
+    
+    try:
+        bot.send_message(
+            ADMIN_ID,
+            f"🔔 *تنبيه إداري:*\n"
+            f"المستخدم @{call.from_user.username} (ID: {call.from_user.id}) يدعي تحويل مبلغ لطلب:\n"
+            f"معرف الطلب: `{order_id}`\n"
+            f"المنتج: {order[1]}\n"
+            f"السعر: {order[2]}$\n\n"
+            f"الرجاء الانتظار حتى تصل صورة الإثبات، ثم اضغط (تأكيد الطلب) لإرسال الحساب.",
+            parse_mode="Markdown",
+            reply_markup=markup
+        )
+    except:
+        pass
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('confirm_order:'))
+def handle_confirm_order(call):
+    if str(call.from_user.id) != str(ADMIN_ID):
+        bot.answer_callback_query(call.id, "❌ هذا الزر خاص بالمالك فقط.", show_alert=True)
+        return
+        
+    order_id = call.data.split(":")[1]
+    order = get_order(order_id)
+    
+    if not order:
+        bot.answer_callback_query(call.id, "❌ الطلب غير موجود.", show_alert=True)
+        return
+        
+    update_order_status(order_id, 'completed')
+    
+    # إرسال الحساب للعميل
+    auto_text = (
+        f"✅ *تم تأكيد الدفع بنجاح!*\n\n"
+        f"تفضل بيانات حسابك:\n"
+        f"👤 *اسم المستخدم:* `{TIKTOK_AUTO_USER}`\n"
+        f"🔑 *كلمة المرور:* `{TIKTOK_AUTO_PASS}`\n\n"
+        f"نتمنى لك تجربة ممتازة. شكراً لثقتك!"
+    )
+    
+    try:
+        bot.send_message(order[0], auto_text, parse_mode="Markdown")
+        bot.send_message(ADMIN_ID, f"✅ تم تأكيد الطلب `{order_id}` وإرسال الحساب للعميل.")
+    except Exception as e:
+        bot.send_message(ADMIN_ID, f"❌ فشل إرسال الحساب للعميل: {e}")
+        
+    bot.edit_message_text(
+        f"✅ تم تأكيد الطلب `{order_id}` بنجاح.",
+        call.message.chat.id,
+        call.message.message_id
     )
 
-# --- أزرار الرشق ---
+@bot.callback_query_handler(func=lambda call: call.data.startswith('reject_order:'))
+def handle_reject_order(call):
+    if str(call.from_user.id) != str(ADMIN_ID):
+        bot.answer_callback_query(call.id, "❌ هذا الزر خاص بالمالك فقط.", show_alert=True)
+        return
+        
+    order_id = call.data.split(":")[1]
+    order = get_order(order_id)
+    
+    if not order:
+        bot.answer_callback_query(call.id, "❌ الطلب غير موجود.", show_alert=True)
+        return
+        
+    update_order_status(order_id, 'rejected')
+    
+    try:
+        bot.send_message(order[0], f"❌ نعتذر، تم رفض طلبك رقم `{order_id}`. تأكد من التحويل أو تواصل مع المالك: @Hanialakhali", parse_mode="Markdown")
+    except:
+        pass
+        
+    bot.edit_message_text(
+        f"❌ تم رفض الطلب `{order_id}`.",
+        call.message.chat.id,
+        call.message.message_id
+    )
+
+@bot.message_handler(content_types=['photo'])
+def handle_photo_proof(message):
+    try:
+        bot.reply_to(message, "✅ تم استلام صورة الإثبات. المالك سيقوم بمراجعتها قريباً، شكراً لك.")
+        bot.forward_message(ADMIN_ID, message.chat.id, message.message_id)
+        bot.send_message(ADMIN_ID, f"📸 صورة إثبات تحويل جديدة من @{message.from_user.username} (ID: {message.from_user.id})")
+    except Exception as e:
+        logging.error(f"photo proof error: {e}")
+
 @bot.callback_query_handler(func=lambda call: call.data.startswith('rush_'))
 def handle_rush(call):
     platform = call.data.split('_')[1]
